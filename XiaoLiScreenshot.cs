@@ -73,8 +73,8 @@ namespace QuickShot
                     if (local.Length > 0) safe = safe.Replace(local, "%LOCALAPPDATA%");
                     if (profile.Length > 0) safe = safe.Replace(profile, "%USERPROFILE%");
                     // 异常文本可能带其它形式的路径/用户名，一并抹掉
-                    safe = Regex.Replace(safe, @"(?i)[A-Z]:\\+Users\\+[^\\""']+?(?=\\|$|[\s""'])", "%USERPROFILE%");
-                    safe = Regex.Replace(safe, @"(?i)[A-Z]:/+Users/+[^/""']+?(?=/|$|[\s""'])", "%USERPROFILE%");
+                    safe = Regex.Replace(safe, @"(?i)[A-Z]:\\+Users\\+[^\\""']+", "%USERPROFILE%");
+                    safe = Regex.Replace(safe, @"(?i)[A-Z]:/+Users/+[^/""']+", "%USERPROFILE%");
                     safe = Regex.Replace(safe, @"\\\\[^\\""']+\\[^\\""']+", @"\\<host>\<share>");
                     string user = Environment.UserName;
                     if (user.Length > 0) safe = safe.Replace(user, "<user>");
