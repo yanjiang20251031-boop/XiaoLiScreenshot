@@ -13,13 +13,14 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("小黎截图")]
 [assembly: AssemblyDescription("小黎截图 — Alt+A 全局截图，画笔标注，复制/保存")]
 [assembly: AssemblyProduct("XiaoLiScreenshot")]
-[assembly: AssemblyVersion("1.2.4.0")]
+[assembly: AssemblyVersion("1.2.5.0")]
 
 namespace QuickShot
 {
@@ -71,6 +72,11 @@ namespace QuickShot
                     string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                     if (local.Length > 0) safe = safe.Replace(local, "%LOCALAPPDATA%");
                     if (profile.Length > 0) safe = safe.Replace(profile, "%USERPROFILE%");
+                    // 异常文本可能带其它形式的路径/用户名，一并抹掉
+                    safe = Regex.Replace(safe, @"(?i)[A-Z]:\\Users\\[^\\\s\"']+", @"%USERPROFILE%");
+                    safe = Regex.Replace(safe, @"(?i)[A-Z]:/Users/[^/\s\"']+", @"%USERPROFILE%");
+                    string user = Environment.UserName;
+                    if (user.Length > 0) safe = safe.Replace(user, "<user>");
                 }
                 catch { }
                 lock (Gate)
@@ -255,8 +261,10 @@ namespace QuickShot
                 else
                 {
                     State.WatchdogOff = true;
-                    WatchdogTask.Uninstall();
-                    Notify("已关闭自动重启守护");
+                    if (WatchdogTask.Uninstall())
+                        Notify("已关闭自动重启守护");
+                    else
+                        Notify("守护已停用，但计划任务删除失败，可能残留；可用 schtasks /delete /tn XiaoLiScreenshot-AutoRestart /f 手动删除");
                 }
             };
             menu.Items.Add(guardItem);
@@ -463,7 +471,24 @@ namespace QuickShot
 
         public static bool IsInstalled()
         {
-            return RunSchtasks("/query /tn \"" + TaskName + "\"");
+            // 不只看任务存在，还要确认它指向当前 exe（防旧路径残留误判）
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo("schtasks.exe", "/query /tn \"" + TaskName + "\" /xml");
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                psi.RedirectStandardOutput = true;
+                psi.RedirectStandardError = true;
+                using (Process proc = Process.Start(psi))
+                {
+                    string outText = proc.StandardOutput.ReadToEnd();
+                    proc.StandardError.ReadToEnd();
+                    proc.WaitForExit(10000);
+                    return proc.HasExited && proc.ExitCode == 0 &&
+                        outText.IndexOf(Application.ExecutablePath, StringComparison.OrdinalIgnoreCase) >= 0;
+                }
+            }
+            catch { return false; }
         }
 
         public static bool Install()
@@ -495,7 +520,10 @@ namespace QuickShot
             {
                 using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RunKey))
                 {
-                    return key != null && key.GetValue(ValueName) != null;
+                    if (key == null) return false;
+                    string v = key.GetValue(ValueName) as string;
+                    // 只认指向当前 exe 的自启项，旧路径残留不算已开启
+                    return v != null && v.IndexOf(Application.ExecutablePath, StringComparison.OrdinalIgnoreCase) >= 0;
                 }
             }
             catch { return false; }
@@ -684,8 +712,9 @@ namespace QuickShot
                 g.FillPath(bg, p);
             }
             using (Pen bp = new Pen(Color.FromArgb(55, 255, 255, 255)))
+            using (GraphicsPath bpPath = UiPaint.RoundedRect(full, 14))
             {
-                g.DrawPath(bp, UiPaint.RoundedRect(full, 14));
+                g.DrawPath(bp, bpPath);
             }
 
             Rectangle badge = new Rectangle(24, 28, 44, 44);
@@ -990,8 +1019,9 @@ namespace QuickShot
                 g.FillPath(bg, p);
             }
             using (Pen border = new Pen(Color.FromArgb(70, 255, 255, 255)))
+            using (GraphicsPath borderPath = UiPaint.RoundedRect(rr, 9))
             {
-                g.DrawPath(border, UiPaint.RoundedRect(rr, 9));
+                g.DrawPath(border, borderPath);
             }
             using (Pen dp = new Pen(Color.FromArgb(40, 255, 255, 255)))
             {
@@ -1523,24 +1553,28 @@ namespace QuickShot
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
                 try
                 {
-                    // 扩展名和所选格式保持一致，避免存出“叫 .png 其实是 JPG”的文件
+                    // 按所选格式定最终扩展名；改名后的文件若已存在，必须再确认一次，
+                    // 不能借对话框对原文件名的覆盖确认悄悄盖掉另一个文件
+                    bool jpeg = (dlg.FilterIndex == 2);
                     string ext = Path.GetExtension(dlg.FileName).ToLowerInvariant();
-                    bool jpeg = (ext == ".jpg" || ext == ".jpeg");
-                    if (dlg.FilterIndex == 2 && !jpeg)
+                    string finalPath = dlg.FileName;
+                    if (jpeg && ext != ".jpg" && ext != ".jpeg")
+                        finalPath = Path.ChangeExtension(dlg.FileName, ".jpg");
+                    else if (!jpeg && ext != ".png")
+                        finalPath = Path.ChangeExtension(dlg.FileName, ".png");
+                    if (!string.Equals(finalPath, dlg.FileName, StringComparison.OrdinalIgnoreCase)
+                        && File.Exists(finalPath))
                     {
-                        dlg.FileName = Path.ChangeExtension(dlg.FileName, ".jpg");
-                        jpeg = true;
-                    }
-                    else if (dlg.FilterIndex == 1 && jpeg)
-                    {
-                        dlg.FileName = Path.ChangeExtension(dlg.FileName, ".png");
-                        jpeg = false;
+                        DialogResult r = MessageBox.Show(
+                            "文件已存在：\n" + Path.GetFileName(finalPath) + "\n\n要覆盖它吗？",
+                            "小黎截图", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                        if (r != DialogResult.Yes) return;
                     }
                     if (jpeg)
-                        crop.Save(dlg.FileName, System.Drawing.Imaging.ImageFormat.Jpeg);
+                        crop.Save(finalPath, System.Drawing.Imaging.ImageFormat.Jpeg);
                     else
-                        crop.Save(dlg.FileName, System.Drawing.Imaging.ImageFormat.Png);
-                    Finish("已保存：" + Path.GetFileName(dlg.FileName));
+                        crop.Save(finalPath, System.Drawing.Imaging.ImageFormat.Png);
+                    Finish("已保存：" + Path.GetFileName(finalPath));
                 }
                 catch (Exception ex)
                 {

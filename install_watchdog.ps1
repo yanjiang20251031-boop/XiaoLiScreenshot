@@ -38,6 +38,14 @@ if ($createCode -ne 0) {
 }
 
 & schtasks /change /tn $taskName /enable *> $null
+# Clear the off/exited flags, otherwise --watchdog exits immediately and
+# this manual install silently does nothing.
+$stateDir = Join-Path $env:LOCALAPPDATA 'XiaoLiScreenshot'
+foreach ($flag in @('watchdog_off.flag', 'user_exit.flag')) {
+    $fp = Join-Path $stateDir $flag
+    if (Test-Path $fp) { Remove-Item $fp -Force -ErrorAction SilentlyContinue }
+}
+Add-Line "flags_cleared=watchdog_off,user_exit"
 Add-Line "RESULT=OK"
 [IO.File]::WriteAllLines($log, $lines)
 exit 0
