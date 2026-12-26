@@ -1,0 +1,16 @@
+# build artifacts
+*.exe
+*.dll
+*.pdb
+app.ico
+
+# runtime / test output
+*.log
+install_result.txt
+*.flag
+*.png
+*.jpg
+
+# misc
+*.tmp
+*.bak
