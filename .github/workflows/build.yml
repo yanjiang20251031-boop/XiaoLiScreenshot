@@ -1,0 +1,13 @@
+name: build
+on: [push, pull_request]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build with build.ps1
+        shell: powershell
+        run: .\build.ps1
+      - name: Check exe exists
+        shell: powershell
+        run: if (-not (Test-Path .\XiaoLiScreenshot.exe)) { throw "exe not produced" }
