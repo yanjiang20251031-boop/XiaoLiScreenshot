@@ -29,7 +29,11 @@ $tr = '"' + $exe + '" --watchdog'
 $createOut = & schtasks /create /tn $taskName /tr $tr /sc minute /mo 10 /f 2>&1
 $createCode = $LASTEXITCODE
 Add-Line ("create_exit=" + $createCode)
-foreach ($l in $createOut) { Add-Line ("create> " + $l) }
+foreach ($l in $createOut) {
+    # schtasks output may echo the full exe path (with username); redact it
+    $clean = ("$l" -replace [regex]::Escape($env:USERPROFILE), '%USERPROFILE%') -replace [regex]::Escape($env:USERNAME), '<user>'
+    Add-Line ("create> " + $clean)
+}
 
 if ($createCode -ne 0) {
     Add-Line "RESULT=FAIL reason=create-failed"

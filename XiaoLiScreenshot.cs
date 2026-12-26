@@ -73,8 +73,9 @@ namespace QuickShot
                     if (local.Length > 0) safe = safe.Replace(local, "%LOCALAPPDATA%");
                     if (profile.Length > 0) safe = safe.Replace(profile, "%USERPROFILE%");
                     // 异常文本可能带其它形式的路径/用户名，一并抹掉
-                    safe = Regex.Replace(safe, @"(?i)[A-Z]:\\Users\\[^\\\s\"']+", @"%USERPROFILE%");
-                    safe = Regex.Replace(safe, @"(?i)[A-Z]:/Users/[^/\s\"']+", @"%USERPROFILE%");
+                    safe = Regex.Replace(safe, @"(?i)[A-Z]:\\+Users\\+[^\\""']+?(?=\\|$|[\s""'])", "%USERPROFILE%");
+                    safe = Regex.Replace(safe, @"(?i)[A-Z]:/+Users/+[^/""']+?(?=/|$|[\s""'])", "%USERPROFILE%");
+                    safe = Regex.Replace(safe, @"\\\\[^\\""']+\\[^\\""']+", @"\\<host>\<share>");
                     string user = Environment.UserName;
                     if (user.Length > 0) safe = safe.Replace(user, "<user>");
                 }
@@ -484,8 +485,14 @@ namespace QuickShot
                     string outText = proc.StandardOutput.ReadToEnd();
                     proc.StandardError.ReadToEnd();
                     proc.WaitForExit(10000);
-                    return proc.HasExited && proc.ExitCode == 0 &&
-                        outText.IndexOf(Application.ExecutablePath, StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (!proc.HasExited || proc.ExitCode != 0) return false;
+                    // XML 里 & < > 会被转义，先还原再比完整路径（带引号或标签边界，防前缀误报）
+                    string xml = outText.Replace("&amp;", "&").Replace("&lt;", "<").Replace("&gt;", ">")
+                                        .Replace("&quot;", "\"").Replace("&apos;", "'");
+                    string exe = Application.ExecutablePath;
+                    return xml.IndexOf("\"" + exe + "\"", StringComparison.OrdinalIgnoreCase) >= 0
+                        || xml.IndexOf(">" + exe + "<", StringComparison.OrdinalIgnoreCase) >= 0
+                        || xml.IndexOf(">" + exe + " ", StringComparison.OrdinalIgnoreCase) >= 0;
                 }
             }
             catch { return false; }
@@ -1197,7 +1204,7 @@ namespace QuickShot
                 local.X = ptScreen.X;
                 local.Y = ptScreen.Y;
                 ScreenToClient(cur, ref local);
-                IntPtr child = ChildWindowFromPointEx(cur, local, 3);    // 跳过不可见/透明子窗口
+                IntPtr child = ChildWindowFromPointEx(cur, local, 7);    // 1不可见|2禁用|4透明 都跳过
                 if (child == IntPtr.Zero || child == cur) break;
                 if (!IsWindowVisible(child)) break;
                 cur = child;
