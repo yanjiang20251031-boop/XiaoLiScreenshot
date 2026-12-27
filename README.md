@@ -4,6 +4,10 @@
 
 单文件 exe，空闲驻留内存约几十 MB、CPU 占用可忽略（大屏全屏标注时因撤销快照峰值可达数百 MB，截图结束即释放），零第三方依赖，不需要安装任何运行库（Win10/11 自带 .NET Framework 4.x）。
 
+## 下载
+
+普通用户不用编译：到 [Releases](https://github.com/yanjiang20251031-boop/XiaoLiScreenshot/releases) 下载最新版 zip，解压双击 `XiaoLiScreenshot.exe` 即可。exe 未签名，首次运行可能有 SmartScreen 提示；也可以按下面「构建」一节自己编译。
+
 ## 功能
 
 - **全局热键 Alt+A**：任何界面随时截图，无需打开聊天软件
