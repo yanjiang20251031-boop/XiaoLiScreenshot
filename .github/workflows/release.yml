@@ -17,23 +17,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build with build.ps1
-        shell: powershell
+        shell: pwsh
         run: .\build.ps1
       - name: Package zip
-        shell: powershell
+        shell: pwsh
         env:
           VERSION: ${{ inputs.version || github.ref_name }}
         run: |
           if (-not (Test-Path .\XiaoLiScreenshot.exe)) { throw "exe not produced" }
           $zip = "XiaoLiScreenshot-$env:VERSION.zip"
-          Compress-Archive -Path .\XiaoLiScreenshot.exe, .\使用说明.txt, .\LICENSE -DestinationPath $zip -Force
+          $txt = (Get-ChildItem -Filter *.txt | Select-Object -First 1).Name
+          Compress-Archive -Path .\XiaoLiScreenshot.exe, $txt, .\LICENSE -DestinationPath $zip -Force
           $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
           "$hash  $zip" | Out-File -Encoding ascii "$zip.sha256"
       - name: Create GitHub Release
-        shell: powershell
+        shell: pwsh
         env:
           VERSION: ${{ inputs.version || github.ref_name }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $zip = "XiaoLiScreenshot-$env:VERSION.zip"
-          gh release create $env:VERSION $zip "$zip.sha256" --title "小黎截图 $env:VERSION" --notes-file RELEASE_NOTES.md
+          gh release create $env:VERSION $zip "$zip.sha256" --title "XiaoLiScreenshot $env:VERSION" --notes-file RELEASE_NOTES.md
