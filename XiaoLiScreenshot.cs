@@ -20,7 +20,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("小黎截图")]
 [assembly: AssemblyDescription("小黎截图 — Alt+A 全局截图，画笔标注，复制/保存")]
 [assembly: AssemblyProduct("XiaoLiScreenshot")]
-[assembly: AssemblyVersion("1.2.5.0")]
+[assembly: AssemblyVersion("1.2.6.0")]
 
 namespace QuickShot
 {
@@ -41,6 +41,8 @@ namespace QuickShot
         public static GraphicsPath RoundedRect(Rectangle r, int radius)
         {
             GraphicsPath p = new GraphicsPath();
+            if (r.Width <= 0 || r.Height <= 0) return p;
+            if (radius <= 0) { p.AddRectangle(r); return p; }
             int d = radius * 2;
             if (d > r.Width) d = r.Width;
             if (d > r.Height) d = r.Height;
@@ -619,6 +621,9 @@ namespace QuickShot
     // 托盘图标：优先用 exe 内嵌图标，失败则现画一个
     internal static class AppIcon
     {
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool DestroyIcon(IntPtr hIcon);
+
         public static Icon Create()
         {
             try
@@ -643,7 +648,11 @@ namespace QuickShot
                 }
                 hIcon = bmp.GetHicon();
             }
-            return Icon.FromHandle(hIcon);
+            try
+            {
+                using (Icon tmp = Icon.FromHandle(hIcon)) return (Icon)tmp.Clone();
+            }
+            finally { DestroyIcon(hIcon); }
         }
     }
 
@@ -689,7 +698,7 @@ namespace QuickShot
             Location = new Point(wa.Right - Width - 24, wa.Bottom - Height - 24);
             DoubleBuffered = true;
             BackColor = Color.FromArgb(30, 32, 38);
-            FormClosed += delegate { if (current == this) current = null; };
+            FormClosed += delegate { if (current == this) current = null; if (Region != null) { Region.Dispose(); Region = null; } };
             using (GraphicsPath p = UiPaint.RoundedRect(new Rectangle(0, 0, Width, Height), 14))
             {
                 Region = new Region(p);
@@ -1261,6 +1270,8 @@ namespace QuickShot
 
         private void EnterDrawMode(Rectangle rect)
         {
+            rect.Intersect(new Rectangle(0, 0, screen.Width, screen.Height));
+            if (rect.Width <= 0 || rect.Height <= 0) return;
             sel = rect;
             mode = Mode.Drawing;
             if (crop != null) crop.Dispose();
@@ -1532,9 +1543,11 @@ namespace QuickShot
                     using (MemoryStream png = new MemoryStream())
                     {
                         outImg.Save(png, System.Drawing.Imaging.ImageFormat.Png);
+                        png.Position = 0;
                         data.SetData("PNG", false, png);   // 额外提供 PNG 格式
+                        // 必须在 png 流释放前完成剪贴板拷贝（copy=true 会立即渲染各格式）
+                        Clipboard.SetDataObject(data, true, 5, 120);
                     }
-                    Clipboard.SetDataObject(data, true, 5, 120);
                 }
                 Log.Write("copied to clipboard");
                 Finish("截图已复制：到任意软件按 Ctrl+V 粘贴");

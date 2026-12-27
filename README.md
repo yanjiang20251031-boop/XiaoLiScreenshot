@@ -71,7 +71,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1
 ## 隐私
 
 - 无网络请求、无遥测、无第三方 SDK
-- 不收集任何数据；诊断日志只写本机 `%LOCALAPPDATA%\XiaoLiScreenshot\debug.log`（记录启动/退出/热键注册/守护安装等诊断事件及异常信息，不含截图内容，路径与用户名会被脱敏，日志超过 512KB 自动轮转，只保留一份旧日志）
+- 不收集任何数据；诊断日志只写本机 `%LOCALAPPDATA%\XiaoLiScreenshot\debug.log`（记录启动/退出/热键注册/守护安装等诊断事件及异常信息，不含截图内容，路径与用户名会被脱敏，日志超过 512KB 自动轮转，只保留一份旧日志；把日志发给别人排查前请先人工检查一遍，非标准路径可能未被完全脱敏）
 
 ## 许可证
 
